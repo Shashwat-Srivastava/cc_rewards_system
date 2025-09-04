@@ -1,0 +1,530 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Rewards Engine Demo</title>
+    <script crossorigin src="https://unpkg.com/react@18/umd/react.development.js"></script>
+    <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.development.js"></script>
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background: #f5f7fa; }
+        .app { max-width: 1400px; margin: 0 auto; padding: 20px; }
+        .header { text-align: center; margin-bottom: 30px; }
+        .header h1 { color: #2c3e50; font-size: 2.5rem; margin-bottom: 10px; }
+        .header p { color: #7f8c8d; font-size: 1.1rem; }
+        .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(400px, 1fr)); gap: 20px; }
+        .card { background: white; border-radius: 12px; padding: 24px; box-shadow: 0 2px 10px rgba(0,0,0,0.1); }
+        .card h2 { color: #2c3e50; margin-bottom: 20px; font-size: 1.4rem; }
+        .form-group { margin-bottom: 16px; }
+        .form-group label { display: block; margin-bottom: 6px; font-weight: 600; color: #34495e; }
+        .form-group input, .form-group select { width: 100%; padding: 12px; border: 2px solid #e1e8ed; border-radius: 8px; font-size: 14px; transition: border-color 0.2s; }
+        .form-group input:focus, .form-group select:focus { outline: none; border-color: #3498db; }
+        .btn { padding: 12px 24px; border: none; border-radius: 8px; font-weight: 600; cursor: pointer; transition: all 0.2s; font-size: 14px; }
+        .btn-primary { background: #3498db; color: white; }
+        .btn-primary:hover { background: #2980b9; }
+        .btn-secondary { background: #95a5a6; color: white; }
+        .btn-secondary:hover { background: #7f8c8d; }
+        .btn-small { padding: 6px 12px; font-size: 12px; }
+        .alert { padding: 16px; border-radius: 8px; margin-top: 16px; }
+        .alert-success { background: #d4edda; color: #155724; border: 1px solid #c3e6cb; }
+        .alert-error { background: #f8d7da; color: #721c24; border: 1px solid #f5c6cb; }
+        .table { width: 100%; border-collapse: collapse; margin-top: 16px; }
+        .table th, .table td { padding: 12px; text-align: left; border-bottom: 1px solid #e1e8ed; }
+        .table th { background: #f8f9fa; font-weight: 600; color: #495057; }
+        .customer-item { display: flex; justify-content: space-between; align-items: center; padding: 8px; background: #f8f9fa; border-radius: 6px; margin: 4px 0; font-family: monospace; font-size: 12px; }
+        .loading { opacity: 0.6; pointer-events: none; }
+        .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 16px; margin-bottom: 20px; }
+        .stat-card { background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); color: white; padding: 16px; border-radius: 8px; text-align: center; }
+        .stat-value { font-size: 1.8rem; font-weight: bold; }
+        .stat-label { font-size: 0.9rem; opacity: 0.9; }
+    </style>
+</head>
+<body>
+    <div id="root"></div>
+
+    <script type="text/babel">
+        const { useState, useEffect } = React;
+
+        // Utility functions
+        const generateUUID = () => {
+            return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, function(c) {
+                const r = Math.random() * 16 | 0;
+                const v = c == 'x' ? r : (r & 0x3 | 0x8);
+                return v.toString(16);
+            });
+        };
+
+        const copyToClipboard = (text) => {
+            navigator.clipboard.writeText(text);
+        };
+
+        // API configuration
+        const isProxy = window.location.pathname.startsWith('/proxy/');
+        const API_BASE = isProxy ? '/proxy/8081/api/v1' : '/api/v1';
+
+        // Components
+        const TransactionForm = ({ onSuccess }) => {
+            const [formData, setFormData] = useState({
+                customerId: '',
+                merchantId: 'MERCHANT_001',
+                amount: '100.00',
+                currency: 'USD',
+                categoryId: ''
+            });
+            const [loading, setLoading] = useState(false);
+            const [result, setResult] = useState(null);
+
+            const handleSubmit = async (e) => {
+                e.preventDefault();
+                setLoading(true);
+                
+                const customerId = formData.customerId || generateUUID();
+                
+                const data = {
+                    customer_id: customerId,
+                    merchant_id: formData.merchantId,
+                    amount: parseFloat(formData.amount),
+                    currency: formData.currency,
+                    category_id: formData.categoryId,
+                    external_txn_id: generateUUID()
+                };
+
+                try {
+                    const response = await fetch(`${API_BASE}/transactions`, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify(data)
+                    });
+
+                    const result = await response.json();
+                    
+                    if (response.ok) {
+                        setResult({ type: 'success', data: result });
+                        setFormData(prev => ({ ...prev, customerId }));
+                        onSuccess && onSuccess(customerId);
+                    } else {
+                        setResult({ type: 'error', message: result.error });
+                    }
+                } catch (error) {
+                    setResult({ type: 'error', message: error.message });
+                } finally {
+                    setLoading(false);
+                }
+            };
+
+            return (
+                <div className="card">
+                    <h2>🔄 Process Transaction</h2>
+                    <form onSubmit={handleSubmit} className={loading ? 'loading' : ''}>
+                        <div className="form-group">
+                            <label>Customer ID:</label>
+                            <input
+                                type="text"
+                                value={formData.customerId}
+                                onChange={(e) => setFormData(prev => ({ ...prev, customerId: e.target.value }))}
+                                placeholder="Leave empty to generate new customer"
+                            />
+                        </div>
+                        <div className="form-group">
+                            <label>Merchant ID:</label>
+                            <input
+                                type="text"
+                                value={formData.merchantId}
+                                onChange={(e) => setFormData(prev => ({ ...prev, merchantId: e.target.value }))}
+                                required
+                            />
+                        </div>
+                        <div className="form-group">
+                            <label>Amount ($):</label>
+                            <input
+                                type="number"
+                                step="0.01"
+                                min="0.01"
+                                value={formData.amount}
+                                onChange={(e) => setFormData(prev => ({ ...prev, amount: e.target.value }))}
+                                required
+                            />
+                        </div>
+                        <div className="form-group">
+                            <label>Currency:</label>
+                            <input
+                                type="text"
+                                value={formData.currency}
+                                onChange={(e) => setFormData(prev => ({ ...prev, currency: e.target.value }))}
+                                maxLength="3"
+                                required
+                            />
+                        </div>
+                        <div className="form-group">
+                            <label>Category:</label>
+                            <select
+                                value={formData.categoryId}
+                                onChange={(e) => setFormData(prev => ({ ...prev, categoryId: e.target.value }))}
+                                required
+                            >
+                                <option value="">Select Category</option>
+                                <option value="dining">🍽️ Dining</option>
+                                <option value="groceries">🛒 Groceries</option>
+                                <option value="gas">⛽ Gas Stations</option>
+                                <option value="travel">✈️ Travel</option>
+                                <option value="general">🏪 General</option>
+                            </select>
+                        </div>
+                        <button type="submit" className="btn btn-primary" disabled={loading}>
+                            {loading ? 'Processing...' : 'Process Transaction'}
+                        </button>
+                    </form>
+                    
+                    {result && (
+                        <div className={`alert ${result.type === 'success' ? 'alert-success' : 'alert-error'}`}>
+                            {result.type === 'success' ? (
+                                <>
+                                    <strong>Transaction Processed!</strong><br/>
+                                    Transaction ID: {result.data.transaction_id}<br/>
+                                    Status: {result.data.status}<br/>
+                                    Message: {result.data.message}
+                                </>
+                            ) : (
+                                `Error: ${result.message}`
+                            )}
+                        </div>
+                    )}
+                </div>
+            );
+        };
+
+        const PointsBalance = () => {
+            const [customerId, setCustomerId] = useState('');
+            const [loading, setLoading] = useState(false);
+            const [result, setResult] = useState(null);
+
+            const handleSubmit = async (e) => {
+                e.preventDefault();
+                setLoading(true);
+                
+                try {
+                    const response = await fetch(`${API_BASE}/customers/${customerId}/points`);
+                    const data = await response.json();
+                    
+                    if (response.ok) {
+                        setResult({ type: 'success', data });
+                    } else {
+                        setResult({ type: 'error', message: data.error });
+                    }
+                } catch (error) {
+                    setResult({ type: 'error', message: error.message });
+                } finally {
+                    setLoading(false);
+                }
+            };
+
+            return (
+                <div className="card">
+                    <h2>💰 Points Balance</h2>
+                    <form onSubmit={handleSubmit} className={loading ? 'loading' : ''}>
+                        <div className="form-group">
+                            <label>Customer ID:</label>
+                            <input
+                                type="text"
+                                value={customerId}
+                                onChange={(e) => setCustomerId(e.target.value)}
+                                placeholder="Enter customer UUID"
+                                required
+                            />
+                        </div>
+                        <button type="submit" className="btn btn-primary" disabled={loading}>
+                            {loading ? 'Loading...' : 'Get Balance'}
+                        </button>
+                    </form>
+                    
+                    {result && (
+                        <div className={`alert ${result.type === 'success' ? 'alert-success' : 'alert-error'}`}>
+                            {result.type === 'success' ? (
+                                <div className="stats">
+                                    <div className="stat-card">
+                                        <div className="stat-value">{result.data.current_balance}</div>
+                                        <div className="stat-label">Current Points</div>
+                                    </div>
+                                    <div className="stat-card">
+                                        <div className="stat-value">{result.data.lifetime_earned}</div>
+                                        <div className="stat-label">Lifetime Earned</div>
+                                    </div>
+                                    <div className="stat-card">
+                                        <div className="stat-value">{result.data.tier_name}</div>
+                                        <div className="stat-label">Current Tier</div>
+                                    </div>
+                                    <div className="stat-card">
+                                        <div className="stat-value">${result.data.next_tier_spend.toFixed(2)}</div>
+                                        <div className="stat-label">Next Tier Spend</div>
+                                    </div>
+                                </div>
+                            ) : (
+                                `Error: ${result.message}`
+                            )}
+                        </div>
+                    )}
+                </div>
+            );
+        };
+
+        const SampleCustomers = ({ onCustomerGenerated }) => {
+            const [customers, setCustomers] = useState([]);
+
+            const generateCustomer = () => {
+                const newCustomer = generateUUID();
+                setCustomers(prev => [...prev, newCustomer]);
+                onCustomerGenerated && onCustomerGenerated(newCustomer);
+            };
+
+            useEffect(() => {
+                generateCustomer(); // Generate initial customer
+            }, []);
+
+            return (
+                <div className="card">
+                    <h2>👥 Sample Customers</h2>
+                    <button onClick={generateCustomer} className="btn btn-secondary">
+                        Generate New Customer
+                    </button>
+                    <div style={{ marginTop: '16px' }}>
+                        {customers.map(customer => (
+                            <div key={customer} className="customer-item">
+                                <span>{customer}</span>
+                                <button 
+                                    onClick={() => copyToClipboard(customer)}
+                                    className="btn btn-small btn-secondary"
+                                >
+                                    Copy
+                                </button>
+                            </div>
+                        ))}
+                    </div>
+                </div>
+            );
+        };
+
+        const PointsHistory = () => {
+            const [customerId, setCustomerId] = useState('');
+            const [loading, setLoading] = useState(false);
+            const [result, setResult] = useState(null);
+
+            const handleSubmit = async (e) => {
+                e.preventDefault();
+                setLoading(true);
+                
+                try {
+                    const response = await fetch(`${API_BASE}/customers/${customerId}/points/history`);
+                    const data = await response.json();
+                    
+                    if (response.ok) {
+                        setResult({ type: 'success', data });
+                    } else {
+                        setResult({ type: 'error', message: data.error });
+                    }
+                } catch (error) {
+                    setResult({ type: 'error', message: error.message });
+                } finally {
+                    setLoading(false);
+                }
+            };
+
+            return (
+                <div className="card">
+                    <h2>📊 Points History</h2>
+                    <form onSubmit={handleSubmit} className={loading ? 'loading' : ''}>
+                        <div className="form-group">
+                            <label>Customer ID:</label>
+                            <input
+                                type="text"
+                                value={customerId}
+                                onChange={(e) => setCustomerId(e.target.value)}
+                                placeholder="Enter customer UUID"
+                                required
+                            />
+                        </div>
+                        <button type="submit" className="btn btn-primary" disabled={loading}>
+                            {loading ? 'Loading...' : 'Get History'}
+                        </button>
+                    </form>
+                    
+                    {result && (
+                        <div className={`alert ${result.type === 'success' ? 'alert-success' : 'alert-error'}`}>
+                            {result.type === 'success' ? (
+                                result.data.history.length > 0 ? (
+                                    <table className="table">
+                                        <thead>
+                                            <tr>
+                                                <th>Type</th>
+                                                <th>Points</th>
+                                                <th>Balance</th>
+                                                <th>Date</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody>
+                                            {result.data.history.map((h, i) => (
+                                                <tr key={i}>
+                                                    <td>{h.transaction_type}</td>
+                                                    <td>{h.points}</td>
+                                                    <td>{h.balance}</td>
+                                                    <td>{new Date(h.created_at).toLocaleString()}</td>
+                                                </tr>
+                                            ))}
+                                        </tbody>
+                                    </table>
+                                ) : (
+                                    'No points history found'
+                                )
+                            ) : (
+                                `Error: ${result.message}`
+                            )}
+                        </div>
+                    )}
+                </div>
+            );
+        };
+
+        const AdminPanel = () => {
+            const [categories, setCategories] = useState([]);
+            const [tiers, setTiers] = useState([]);
+            const [loading, setLoading] = useState({ categories: false, tiers: false });
+
+            const loadCategories = async () => {
+                setLoading(prev => ({ ...prev, categories: true }));
+                try {
+                    const response = await fetch(`${API_BASE}/admin/categories`);
+                    const data = await response.json();
+                    if (response.ok) {
+                        setCategories(data.categories);
+                    }
+                } catch (error) {
+                    console.error('Error loading categories:', error);
+                } finally {
+                    setLoading(prev => ({ ...prev, categories: false }));
+                }
+            };
+
+            const loadTiers = async () => {
+                setLoading(prev => ({ ...prev, tiers: true }));
+                try {
+                    const response = await fetch(`${API_BASE}/admin/tiers`);
+                    const data = await response.json();
+                    if (response.ok) {
+                        setTiers(data.tiers);
+                    }
+                } catch (error) {
+                    console.error('Error loading tiers:', error);
+                } finally {
+                    setLoading(prev => ({ ...prev, tiers: false }));
+                }
+            };
+
+            return (
+                <div className="card" style={{ gridColumn: '1 / -1' }}>
+                    <h2>⚙️ Admin Panel</h2>
+                    <div className="grid">
+                        <div>
+                            <h3>Categories</h3>
+                            <button 
+                                onClick={loadCategories} 
+                                className="btn btn-secondary"
+                                disabled={loading.categories}
+                            >
+                                {loading.categories ? 'Loading...' : 'Load Categories'}
+                            </button>
+                            {categories.length > 0 && (
+                                <table className="table">
+                                    <thead>
+                                        <tr>
+                                            <th>ID</th>
+                                            <th>Name</th>
+                                            <th>Base Multiplier</th>
+                                            <th>Bonus Active</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        {categories.map(c => (
+                                            <tr key={c.id}>
+                                                <td>{c.id}</td>
+                                                <td>{c.name}</td>
+                                                <td>{c.base_multiplier}x</td>
+                                                <td>{c.is_bonus_active ? '✅' : '❌'}</td>
+                                            </tr>
+                                        ))}
+                                    </tbody>
+                                </table>
+                            )}
+                        </div>
+                        <div>
+                            <h3>Tiers</h3>
+                            <button 
+                                onClick={loadTiers} 
+                                className="btn btn-secondary"
+                                disabled={loading.tiers}
+                            >
+                                {loading.tiers ? 'Loading...' : 'Load Tiers'}
+                            </button>
+                            {tiers.length > 0 && (
+                                <table className="table">
+                                    <thead>
+                                        <tr>
+                                            <th>Name</th>
+                                            <th>Min Spend</th>
+                                            <th>Max Spend</th>
+                                            <th>Points Multiplier</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        {tiers.map(t => (
+                                            <tr key={t.name}>
+                                                <td>{t.name}</td>
+                                                <td>${t.min_spend}</td>
+                                                <td>{t.max_spend > 0 ? `$${t.max_spend}` : 'No limit'}</td>
+                                                <td>{t.points_multiplier}x</td>
+                                            </tr>
+                                        ))}
+                                    </tbody>
+                                </table>
+                            )}
+                        </div>
+                    </div>
+                </div>
+            );
+        };
+
+        // Main App Component
+        const App = () => {
+            const [lastCustomer, setLastCustomer] = useState('');
+
+            const handleTransactionSuccess = (customerId) => {
+                setLastCustomer(customerId);
+            };
+
+            const handleCustomerGenerated = (customerId) => {
+                setLastCustomer(customerId);
+            };
+
+            return (
+                <div className="app">
+                    <div className="header">
+                        <h1>🎯 Rewards Engine</h1>
+                        <p>Process transactions, manage points, and track customer rewards</p>
+                    </div>
+                    
+                    <div className="grid">
+                        <TransactionForm onSuccess={handleTransactionSuccess} />
+                        <PointsBalance />
+                        <SampleCustomers onCustomerGenerated={handleCustomerGenerated} />
+                        <PointsHistory />
+                        <AdminPanel />
+                    </div>
+                </div>
+            );
+        };
+
+        // Render the app
+        ReactDOM.render(<App />, document.getElementById('root'));
+    </script>
+</body>
+</html>
